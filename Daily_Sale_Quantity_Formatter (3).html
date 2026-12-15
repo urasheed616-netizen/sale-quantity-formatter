@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Sale Quantity Formatter</title>
+<style>
+  * { box-sizing: border-box; font-family: Calibri, Arial, sans-serif; }
+  body { background: #ffffff; color: #000000; margin: 0; padding: 20px; }
+  .container { max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 12px 0; border-bottom: 2px solid #000; padding-bottom: 6px; }
+  .box { border: 1px solid #000; padding: 14px; margin-bottom: 16px; background: #fff; }
+  .box-title { font-weight: bold; font-size: 15px; margin: 0 0 10px 0; display: flex; justify-content: space-between; align-items: center; }
+  .drop-zone { border: 2px dashed #000; padding: 22px; text-align: center; cursor: pointer; margin-bottom: 12px; }
+  .drop-zone:hover, .drop-zone.dragover { background: #f2f2f2; }
+  .btn { background: #fff; color: #000; border: 1px solid #000; padding: 6px 12px; cursor: pointer; font-size: 13px; font-weight: bold; }
+  .btn:hover:not(:disabled) { background: #000; color: #fff; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-sm { padding: 3px 8px; font-size: 12px; }
+  .btn-primary { background: #000; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #333; }
+  input[type="text"], input[type="number"], select {
+    border: 1px solid #000; padding: 4px 6px; font-size: 13px; background: #fff; color: #000;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .rule-item { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #000; padding: 4px 6px; text-align: right; white-space: nowrap; }
+  th { font-weight: bold; text-align: center; background: #fff; }
+  td.left, th.left { text-align: left; }
+  td.center, th.center { text-align: center; }
+  tr.total-row td { font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+  tr.bold-row td { font-weight: bold; }
+  .table-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; border: 1px solid #000; }
+  .controls-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .status { font-size: 13px; font-weight: bold; margin-top: 6px; display: block; }
+  .rules-table th, .rules-table td { text-align: left; padding: 5px; }
+  .rules-table td.center, .rules-table th.center { text-align: center; }
+
+  @media print {
+    body { padding: 0; margin: 0; }
+    .no-print { display: none !important; }
+    .box { border: none; padding: 0; margin: 0; }
+    .table-wrap { max-height: none; overflow: visible; border: none; }
+    table { font-size: 10px; width: 100%; }
+    th, td { padding: 3px 4px; border: 1px solid #000; }
+    @page { size: landscape; margin: 8mm; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1 class="no-print">Daily Sale Quantity Formatter (Plain B&amp;W + Customizable Rules)</h1>
+
+  <!-- Upload & Action Box -->
+  <div class="box no-print">
+    <div class="drop-zone" id="dropZone">
+      <strong>Raw CSV File Yahan Drop Karein ya Click Karke Select Karein</strong><br>
+      <span style="font-size:12px;">(e.g. Sale quantity - 1-15 Dec (1).csv)</span>
+      <input type="file" id="fileInput" accept=".csv" style="display:none;">
+    </div>
+    <div class="controls-bar">
+      <label style="font-size:13px;">Header Label:
+        <input type="text" id="reportTitle" value="Till 15-Dec" style="width:140px;">
+      </label>
+      <button class="btn" id="toggleRulesBtn">Rules &amp; Columns Settings</button>
+      <button class="btn btn-primary" id="downloadExcelBtn" disabled>Download Excel (.xls)</button>
+      <button class="btn" id="downloadCsvBtn" disabled>Download CSV</button>
+      <button class="btn" id="copyTableBtn" disabled>Copy Table</button>
+      <button class="btn" id="printBtn" disabled>Print / Save PDF</button>
+      <button class="btn" id="clearFileBtn" disabled>Clear File</button>
+    </div>
+    <span class="status" id="statusText">Koi file load nahi hui.</span>
+  </div>
+
+  <!-- Rules Configuration Panel -->
+  <div class="box no-print" id="rulesPanel" style="display:none;">
+    <div class="box-title">
+      <span>Calculation, Merge &amp; Column Rules (Auto-Saved in Browser)</span>
+      <div>
+        <button class="btn btn-sm" id="resetRulesBtn">Reset Default Rules</button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <!-- General Calculation Rules -->
+      <div class="box" style="margin-bottom:0;">
+        <div class="box-title">1. Calculation &amp; Formatting Rules</div>
+        <div class="rule-item">
+          <input type="checkbox" id="ruleDivideEnabled">
+          <label for="ruleDivideEnabled">Divide values by:</label>
+          <input type="number" id="ruleDivideBy" style="width:80px;" step="any">
+        </div>
+        <div class="rule-item">
+          <label for="ruleDecimals">Decimals for values &lt; 1:</label>
+          <input type="number" id="ruleDecimals" min="0" max="6" style="width:60px;">
+        </div>
+        <div class="rule-item">
+          <label for="ruleZeroText">Zero value display:</label>
+          <input type="text" id="ruleZeroText" style="width:60px;">
+        </div>
+        <div class="rule-item">
+          <label for="ruleSort">Sort customers:</label>
+          <select id="ruleSort">
+            <option value="desc">Highest to Lowest Total</option>
+            <option value="asc">Lowest to Highest Total</option>
+            <option value="none">Original CSV Order</option>
+          </select>
+        </div>
+        <div class="rule-item">
+          <input type="checkbox" id="ruleFormulas">
+          <label for="ruleFormulas">Include live Excel =SUM() formulas</label>
+        </div>
+      </div>
+
+      <!-- Customer Merge Rules -->
+      <div class="box" style="margin-bottom:0;">
+        <div class="box-title">
+          <span>2. Customer Merge / Group Rules</span>
+          <button class="btn btn-sm" id="addMergeRuleBtn">+ Add Merge Rule</button>
+        </div>
+        <table class="rules-table">
+          <thead>
+            <tr>
+              <th class="center">On</th>
+              <th>Match Keyword</th>
+              <th>Merged Row Name</th>
+              <th class="center">Bold</th>
+              <th class="center">Del</th>
+            </tr>
+          </thead>
+          <tbody id="mergeRulesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Column Mapping & Order -->
+    <div class="box" style="margin-top:12px; margin-bottom:0;">
+      <div class="box-title">
+        <span>3. Product Columns (Show/Hide, Rename, Reorder, Add)</span>
+        <button class="btn btn-sm" id="addColRuleBtn">+ Add Column</button>
+      </div>
+      <table class="rules-table">
+        <thead>
+          <tr>
+            <th class="center">Include</th>
+            <th>Raw CSV Column Name</th>
+            <th>Report Header Name</th>
+            <th class="center">Order</th>
+            <th class="center">Del</th>
+          </tr>
+        </thead>
+        <tbody id="colRulesBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Preview Table -->
+  <div class="box">
+    <div class="box-title no-print">
+      <span>Live Output Preview</span>
+      <span id="rowCountText" style="font-size:12px; font-weight:normal;"></span>
+    </div>
+    <div class="table-wrap" id="previewWrap">
+      <div style="padding:20px; text-align:center; font-size:13px;">Preview dekhne ke liye upar CSV file upload karein.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'daily_sale_formatter_rules_v3';
+
+const DEFAULT_RULES = {
+  divideEnabled: true,
+  divideBy: 1000,
+  decimals: 3,
+  zeroText: '-',
+  sort: 'desc',
+  useFormulas: true,
+  mergeRules: [
+    { enabled: true, keyword: 'NM', targetName: 'NM', bold: true }
+  ],
+  columns: [
+    { enabled: false, rawName: 'AR Frieze', displayName: 'AR Frieze' },
+    { enabled: false, rawName: 'Center Piece (pcs)', displayName: 'Center Piece (pcs)' },
+    { enabled: true,  rawName: 'Flora Carpet', displayName: 'Flora' },
+    { enabled: false, rawName: 'Footmats (pcs)', displayName: 'Footmats (pcs)' },
+    { enabled: true,  rawName: 'Grace Carpet', displayName: 'Grace' },
+    { enabled: true,  rawName: 'Printed Chalk', displayName: 'Printed Chalk' },
+    { enabled: true,  rawName: 'Printed Felt', displayName: 'Printed Felt' },
+    { enabled: true,  rawName: 'Rib Carpet', displayName: 'Rib' },
+    { enabled: true,  rawName: 'Solid Carpet', displayName: 'Solid' },
+    { enabled: true,  rawName: 'Solid HD', displayName: 'Solid HD' },
+    { enabled: true,  rawName: 'T-Frieze Colored', displayName: 'T-Frieze Color' },
+    { enabled: true,  rawName: 'T-Graphics', displayName: 'T-Graphics' },
+    { enabled: true,  rawName: 'T-Royal', displayName: 'T-Royal' },
+    { enabled: true,  rawName: 'T-Scroll', displayName: 'T-Scroll' },
+    { enabled: true,  rawName: 'Woven', displayName: 'Woven' }
+  ]
+};
+
+let rules = loadRules();
+let rawRows = null;
+let rawHeaders = [];
+let processedData = null;
+let currentFileName = 'Formatted_Sale_Quantity';
+
+function loadRules() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch (e) {}
+  return JSON.parse(JSON.stringify(DEFAULT_RULES));
+}
+
+function saveRules() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rules));
+  } catch (e) {}
+  if (rawRows) processAndRender();
+}
+
+function setActionButtonsEnabled(enabled) {
+  document.getElementById('downloadExcelBtn').disabled = !enabled;
+  document.getElementById('downloadCsvBtn').disabled = !enabled;
+  document.getElementById('copyTableBtn').disabled = !enabled;
+  document.getElementById('printBtn').disabled = !enabled;
+  document.getElementById('clearFileBtn').disabled = !enabled;
+}
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [], val = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i], next = text[i + 1];
+    if (ch === '"') {
+      if (inQuotes && next === '"') { val += '"'; i++; }
+      else { inQuotes = !inQuotes; }
+    } else if (ch === ',' && !inQuotes) {
+      row.push(val.trim()); val = '';
+    } else if ((ch === '\n' || (ch === '\r' && next === '\n')) && !inQuotes) {
+      if (ch === '\r') i++;
+      row.push(val.trim());
+      if (row.some(c => c !== '')) rows.push(row);
+      row = []; val = '';
+    } else {
+      val += ch;
+    }
+  }
+  if (val.length > 0 || row.length > 0) {
+    row.push(val.trim());
+    if (row.some(c => c !== '')) rows.push(row);
+  }
+  return rows;
+}
+
+function toNum(v) {
+  if (v === null || v === undefined) return 0;
+  const s = String(v).trim().replace(/,/g, '');
+  if (s === '-' || s === '' || s.toLowerCase() === 'nan') return 0;
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+function detectDateHeader(headerText) {
+  const m = String(headerText).match(/(\d{4})-(\d{2})-(\d{2})\s*to\s*(\d{4})-(\d{2})-(\d{2})/i);
+  if (m) {
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const day = parseInt(m[6], 10);
+    const mon = months[parseInt(m[5], 10) - 1] || m[5];
+    return `Till ${day}-${mon}`;
+  }
+  return headerText || 'Till Date';
+}
+
+function formatDisplayNum(val) {
+  if (Math.abs(val) < 1e-9) return rules.zeroText;
+  if (Math.abs(val) < 1 && rules.decimals > 0) {
+    return val.toFixed(rules.decimals);
+  }
+  return Math.round(val).toLocaleString('en-US');
+}
+
+function renderRulesUI() {
+  document.getElementById('ruleDivideEnabled').checked = rules.divideEnabled;
+  document.getElementById('ruleDivideBy').value = rules.divideBy;
+  document.getElementById('ruleDecimals').value = rules.decimals;
+  document.getElementById('ruleZeroText').value = rules.zeroText;
+  document.getElementById('ruleSort').value = rules.sort;
+  document.getElementById('ruleFormulas').checked = rules.useFormulas;
+
+  const mBody = document.getElementById('mergeRulesBody');
+  mBody.innerHTML = '';
+  rules.mergeRules.forEach((mr, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="center"><input type="checkbox" ${mr.enabled ? 'checked' : ''} data-m-idx="${idx}" data-field="enabled"></td>
+      <td><input type="text" value="${escapeHtml(mr.keyword)}" style="width:100%;" data-m-idx="${idx}" data-field="keyword"></td>
+      <td><input type="text" value="${escapeHtml(mr.targetName)}" style="width:100%;" data-m-idx="${idx}" data-field="targetName"></td>
+      <td class="center"><input type="checkbox" ${mr.bold ? 'checked' : ''} data-m-idx="${idx}" data-field="bold"></td>
+      <td class="center"><button class="btn btn-sm" data-m-del="${idx}">X</button></td>
+    `;
+    mBody.appendChild(tr);
+  });
+
+  const cBody = document.getElementById('colRulesBody');
+  cBody.innerHTML = '';
+  rules.columns.forEach((col, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="center"><input type="checkbox" ${col.enabled ? 'checked' : ''} data-c-idx="${idx}" data-field="enabled"></td>
+      <td><input type="text" value="${escapeHtml(col.rawName)}" style="width:100%;" data-c-idx="${idx}" data-field="rawName"></td>
+      <td><input type="text" value="${escapeHtml(col.displayName)}" style="width:100%;" data-c-idx="${idx}" data-field="displayName"></td>
+      <td class="center">
+        <button class="btn btn-sm" data-c-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn btn-sm" data-c-down="${idx}" ${idx === rules.columns.length - 1 ? 'disabled' : ''}>↓</button>
+      </td>
+      <td class="center"><button class="btn btn-sm" data-c-del="${idx}">X</button></td>
+    `;
+    cBody.appendChild(tr);
+  });
+}
+
+function processAndRender() {
+  if (!rawRows || rawRows.length < 2) return;
+
+  const activeCols = rules.columns.filter(c => c.enabled && c.rawName.trim() !== '');
+  const colIndexMap = {};
+  rawHeaders.forEach((h, i) => { colIndexMap[h.trim().toLowerCase()] = i; });
+
+  let startIdx = 1;
+  if (rawRows[1] && String(rawRows[1][1]).trim().toLowerCase() === 'total') {
+    startIdx = 2;
+  }
+
+  const divisor = (rules.divideEnabled && rules.divideBy > 0) ? rules.divideBy : 1;
+  const activeMerges = rules.mergeRules.filter(m => m.enabled && m.keyword.trim() !== '');
+
+  const mergedBuckets = {};
+  activeMerges.forEach(m => {
+    mergedBuckets[m.targetName] = {
+      customer: m.targetName,
+      bold: !!m.bold,
+      values: new Array(activeCols.length).fill(0),
+      count: 0
+    };
+  });
+
+  const finalRows = [];
+
+  for (let r = startIdx; r < rawRows.length; r++) {
+    const row = rawRows[r];
+    const custName = String(row[1] || '').trim();
+    if (!custName) continue;
+
+    const vals = activeCols.map(col => {
+      const cIdx = colIndexMap[col.rawName.trim().toLowerCase()];
+      const rawVal = (cIdx !== undefined) ? toNum(row[cIdx]) : 0;
+      return rawVal / divisor;
+    });
+
+    let matchedMerge = null;
+    for (const m of activeMerges) {
+      const kw = m.keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(^|[^a-zA-Z0-9])${kw}([^a-zA-Z0-9]|$)`, 'i');
+      if (regex.test(custName)) {
+        matchedMerge = m;
+        break;
+      }
+    }
+
+    if (matchedMerge) {
+      const bucket = mergedBuckets[matchedMerge.targetName];
+      vals.forEach((v, i) => { bucket.values[i] += v; });
+      bucket.count++;
+    } else {
+      finalRows.push({
+        customer: custName,
+        bold: false,
+        values: vals
+      });
+    }
+  }
+
+  Object.values(mergedBuckets).forEach(b => {
+    if (b.count > 0) {
+      finalRows.push({
+        customer: b.customer,
+        bold: b.bold,
+        values: b.values
+      });
+    }
+  });
+
+  finalRows.forEach(item => {
+    item.total = item.values.reduce((acc, v) => acc + v, 0);
+  });
+
+  if (rules.sort === 'desc') {
+    finalRows.sort((a, b) => b.total - a.total);
+  } else if (rules.sort === 'asc') {
+    finalRows.sort((a, b) => a.total - b.total);
+  }
+
+  processedData = { activeCols, rows: finalRows };
+  renderPreviewTable();
+}
+
+function renderPreviewTable() {
+  const { activeCols, rows } = processedData;
+  const titleLabel = document.getElementById('reportTitle').value || 'Till Date';
+
+  const colTotals = new Array(activeCols.length).fill(0);
+  let grandTotal = 0;
+  rows.forEach(r => {
+    r.values.forEach((v, i) => { colTotals[i] += v; });
+    grandTotal += r.total;
+  });
+
+  let html = '<table id="outputTable"><thead><tr>';
+  html += '<th>S.No</th>';
+  html += `<th class="left">${escapeHtml(titleLabel)}</th>`;
+  html += '<th>Total</th>';
+  activeCols.forEach(c => { html += `<th>${escapeHtml(c.displayName)}</th>`; });
+  html += '</tr></thead><tbody>';
+
+  // Total row
+  html += '<tr class="total-row">';
+  html += '<td class="center">S.No</td>';
+  html += '<td class="left">Total</td>';
+  html += `<td>${Math.round(grandTotal).toLocaleString('en-US')}</td>`;
+  colTotals.forEach(t => { html += `<td>${formatDisplayNum(t)}</td>`; });
+  html += '</tr>';
+
+  // Customer rows
+  rows.forEach((r, idx) => {
+    html += `<tr class="${r.bold ? 'bold-row' : ''}">`;
+    html += `<td class="center">${idx + 1}</td>`;
+    html += `<td class="left">${escapeHtml(r.customer)}</td>`;
+    html += `<td style="font-weight:bold;">${Math.round(r.total).toLocaleString('en-US')}</td>`;
+    r.values.forEach(v => { html += `<td>${formatDisplayNum(v)}</td>`; });
+    html += '</tr>';
+  });
+
+  html += '</tbody></table>';
+  document.getElementById('previewWrap').innerHTML = html;
+  document.getElementById('rowCountText').textContent = `${rows.length} rows | ${activeCols.length} product columns`;
+  setActionButtonsEnabled(true);
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+function colIndexToLetter(colIdx) {
+  let temp, letter = '';
+  while (colIdx > 0) {
+    temp = (colIdx - 1) % 26;
+    letter = String.fromCharCode(temp + 65) + letter;
+    colIdx = (colIdx - temp - 1) / 26;
+  }
+  return letter;
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 150);
+}
+
+// Offline Native Excel (.xls) with live =SUM() formulas & exact number formatting
+function downloadExcelOffline() {
+  if (!processedData || !processedData.rows) return;
+  const { activeCols, rows } = processedData;
+  const titleLabel = document.getElementById('reportTitle').value || 'Till Date';
+  const lastColLetter = colIndexToLetter(activeCols.length + 3);
+  const lastRowNum = rows.length + 2;
+
+  const decZeros = '0'.repeat(Math.max(1, rules.decimals));
+  const numFmt = rules.decimals > 0
+    ? `[=0]&quot;${escapeHtml(rules.zeroText)}&quot;;[&lt;1]0.${decZeros};#,##0`
+    : `[=0]&quot;${escapeHtml(rules.zeroText)}&quot;;#,##0`;
+
+  let html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+  <head><meta charset="UTF-8">
+  <style>
+    table { border-collapse: collapse; font-family: Calibri, Arial, sans-serif; font-size: 11pt; }
+    th, td { border: 0.5pt solid #000000; padding: 3px 6px; }
+    th { font-weight: bold; text-align: center; }
+    .left { text-align: left; }
+    .center { text-align: center; }
+    .num { text-align: right; mso-number-format:"${numFmt}"; }
+    .tot { text-align: right; font-weight: bold; mso-number-format:"#,##0"; }
+    .totrow td, .totrow th { font-weight: bold; border-top: 1.5pt solid #000000; border-bottom: 1.5pt solid #000000; }
+    .bold { font-weight: bold; }
+  </style>
+  </head><body><table>`;
+
+  // Header Row
+  html += '<tr>';
+  html += '<th>S.No</th>';
+  html += `<th class="left">${escapeHtml(titleLabel)}</th>`;
+  html += '<th>Total</th>';
+  activeCols.forEach(c => { html += `<th>${escapeHtml(c.displayName)}</th>`; });
+  html += '</tr>';
+
+  // Total Row (Row 2)
+  html += '<tr class="totrow">';
+  html += '<td class="center">S.No</td>';
+  html += '<td class="left">Total</td>';
+  for (let c = 3; c <= activeCols.length + 3; c++) {
+    const colLet = colIndexToLetter(c);
+    const cls = (c === 3) ? 'tot' : 'num';
+    if (rules.useFormulas) {
+      html += `<td class="${cls}" x:num x:fmla="=SUM(${colLet}3:${colLet}${lastRowNum})">0</td>`;
+    } else {
+      let sum = 0;
+      rows.forEach(r => { sum += (c === 3) ? r.total : r.values[c - 4]; });
+      html += `<td class="${cls}" x:num>${Math.round(sum)}</td>`;
+    }
+  }
+  html += '</tr>';
+
+  // Data Rows (Row 3+)
+  rows.forEach((r, idx) => {
+    const rNum = idx + 3;
+    const boldCls = r.bold ? ' bold' : '';
+    html += '<tr>';
+    html += `<td class="center${boldCls}" x:num>${idx + 1}</td>`;
+    html += `<td class="left${boldCls}">${escapeHtml(r.customer)}</td>`;
+    if (rules.useFormulas && activeCols.length > 0) {
+      html += `<td class="tot" x:num x:fmla="=SUM(D${rNum}:${lastColLetter}${rNum})">${Math.round(r.total)}</td>`;
+    } else {
+      html += `<td class="tot" x:num>${Math.round(r.total)}</td>`;
+    }
+    r.values.forEach(v => {
+      const val = Number(v.toFixed(Math.max(rules.decimals, 3)));
+      html += `<td class="num${boldCls}" x:num>${val}</td>`;
+    });
+    html += '</tr>';
+  });
+
+  html += '</table></body></html>';
+  const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  triggerDownload(blob, `${currentFileName}_Formatted.xls`);
+  document.getElementById('statusText').textContent = `Downloaded: ${currentFileName}_Formatted.xls`;
+}
+
+// Offline CSV Download
+function downloadCsvOffline() {
+  if (!processedData || !processedData.rows) return;
+  const { activeCols, rows } = processedData;
+  const titleLabel = document.getElementById('reportTitle').value || 'Till Date';
+
+  const colTotals = new Array(activeCols.length).fill(0);
+  let grandTotal = 0;
+  rows.forEach(r => {
+    r.values.forEach((v, i) => { colTotals[i] += v; });
+    grandTotal += r.total;
+  });
+
+  const escCsv = v => {
+    const s = String(v);
+    return (s.includes(',') || s.includes('"') || s.includes('\n')) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  const lines = [];
+  lines.push(['S.No', titleLabel, 'Total', ...activeCols.map(c => c.displayName)].map(escCsv).join(','));
+  lines.push(['S.No', 'Total', Math.round(grandTotal).toLocaleString('en-US'), ...colTotals.map(t => formatDisplayNum(t))].map(escCsv).join(','));
+
+  rows.forEach((r, idx) => {
+    lines.push([
+      idx + 1,
+      r.customer,
+      Math.round(r.total).toLocaleString('en-US'),
+      ...r.values.map(v => formatDisplayNum(v))
+    ].map(escCsv).join(','));
+  });
+
+  const blob = new Blob(['\ufeff', lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  triggerDownload(blob, `${currentFileName}_Formatted.csv`);
+  document.getElementById('statusText').textContent = `Downloaded: ${currentFileName}_Formatted.csv`;
+}
+
+// Copy Table to Clipboard (for direct paste into Excel / WhatsApp / Docs)
+function copyTableToClipboard() {
+  if (!processedData || !processedData.rows) return;
+  const { activeCols, rows } = processedData;
+  const titleLabel = document.getElementById('reportTitle').value || 'Till Date';
+
+  const colTotals = new Array(activeCols.length).fill(0);
+  let grandTotal = 0;
+  rows.forEach(r => {
+    r.values.forEach((v, i) => { colTotals[i] += v; });
+    grandTotal += r.total;
+  });
+
+  const tsvLines = [];
+  tsvLines.push(['S.No', titleLabel, 'Total', ...activeCols.map(c => c.displayName)].join('\t'));
+  tsvLines.push(['S.No', 'Total', Math.round(grandTotal), ...colTotals.map(t => formatDisplayNum(t))].join('\t'));
+  rows.forEach((r, idx) => {
+    tsvLines.push([idx + 1, r.customer, Math.round(r.total), ...r.values.map(v => formatDisplayNum(v))].join('\t'));
+  });
+
+  const text = tsvLines.join('\n');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      document.getElementById('statusText').textContent = 'Table copy ho gaya! Ab Excel ya kahin bhi Ctrl+V karke paste kar lein.';
+    }).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+  document.getElementById('statusText').textContent = 'Table copy ho gaya! Ab Excel mein Ctrl+V karke paste kar lein.';
+}
+
+// Clear Loaded File
+function clearLoadedFile() {
+  rawRows = null;
+  rawHeaders = [];
+  processedData = null;
+  currentFileName = 'Formatted_Sale_Quantity';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('reportTitle').value = 'Till 15-Dec';
+  document.getElementById('rowCountText').textContent = '';
+  document.getElementById('previewWrap').innerHTML = '<div style="padding:20px; text-align:center; font-size:13px;">Preview dekhne ke liye upar CSV file upload karein.</div>';
+  document.getElementById('statusText').textContent = 'File clear kar di gayi hai. Nayi file upload karein.';
+  setActionButtonsEnabled(false);
+}
+
+function handleFile(file) {
+  if (!file) return;
+  currentFileName = file.name.replace(/\.[^/.]+$/, '');
+  const reader = new FileReader();
+  reader.onload = e => {
+    rawRows = parseCSV(e.target.result);
+    if (rawRows.length < 2) {
+      document.getElementById('statusText').textContent = 'Error: CSV file khali ya invalid hai.';
+      return;
+    }
+    rawHeaders = rawRows[0];
+    document.getElementById('reportTitle').value = detectDateHeader(rawHeaders[1]);
+    document.getElementById('statusText').textContent = `Loaded: ${file.name}`;
+    processAndRender();
+  };
+  reader.readAsText(file);
+}
+
+// Event Listeners
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+document.getElementById('toggleRulesBtn').addEventListener('click', () => {
+  const p = document.getElementById('rulesPanel');
+  p.style.display = (p.style.display === 'none') ? 'block' : 'none';
+});
+
+document.getElementById('reportTitle').addEventListener('input', () => { if (rawRows) renderPreviewTable(); });
+document.getElementById('downloadExcelBtn').addEventListener('click', downloadExcelOffline);
+document.getElementById('downloadCsvBtn').addEventListener('click', downloadCsvOffline);
+document.getElementById('copyTableBtn').addEventListener('click', copyTableToClipboard);
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+document.getElementById('clearFileBtn').addEventListener('click', clearLoadedFile);
+
+document.getElementById('resetRulesBtn').addEventListener('click', () => {
+  rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  renderRulesUI();
+  saveRules();
+});
+
+// General rules change listeners
+document.getElementById('ruleDivideEnabled').addEventListener('change', e => { rules.divideEnabled = e.target.checked; saveRules(); });
+document.getElementById('ruleDivideBy').addEventListener('input', e => { rules.divideBy = parseFloat(e.target.value) || 1; saveRules(); });
+document.getElementById('ruleDecimals').addEventListener('input', e => { rules.decimals = parseInt(e.target.value, 10) || 0; saveRules(); });
+document.getElementById('ruleZeroText').addEventListener('input', e => { rules.zeroText = e.target.value; saveRules(); });
+document.getElementById('ruleSort').addEventListener('change', e => { rules.sort = e.target.value; saveRules(); });
+document.getElementById('ruleFormulas').addEventListener('change', e => { rules.useFormulas = e.target.checked; saveRules(); });
+
+// Merge rules table delegation
+document.getElementById('addMergeRuleBtn').addEventListener('click', () => {
+  rules.mergeRules.push({ enabled: true, keyword: '', targetName: 'Group', bold: true });
+  renderRulesUI();
+  saveRules();
+});
+
+document.getElementById('mergeRulesBody').addEventListener('input', e => {
+  const idx = e.target.dataset.mIdx;
+  const field = e.target.dataset.field;
+  if (idx !== undefined && field) {
+    rules.mergeRules[idx][field] = (e.target.type === 'checkbox') ? e.target.checked : e.target.value;
+    saveRules();
+  }
+});
+
+document.getElementById('mergeRulesBody').addEventListener('click', e => {
+  const delIdx = e.target.dataset.mDel;
+  if (delIdx !== undefined) {
+    rules.mergeRules.splice(Number(delIdx), 1);
+    renderRulesUI();
+    saveRules();
+  }
+});
+
+// Column rules table delegation
+document.getElementById('addColRuleBtn').addEventListener('click', () => {
+  rules.columns.push({ enabled: true, rawName: '', displayName: '' });
+  renderRulesUI();
+  saveRules();
+});
+
+document.getElementById('colRulesBody').addEventListener('input', e => {
+  const idx = e.target.dataset.cIdx;
+  const field = e.target.dataset.field;
+  if (idx !== undefined && field) {
+    rules.columns[idx][field] = (e.target.type === 'checkbox') ? e.target.checked : e.target.value;
+    saveRules();
+  }
+});
+
+document.getElementById('colRulesBody').addEventListener('click', e => {
+  const delIdx = e.target.dataset.cDel;
+  const upIdx = e.target.dataset.cUp;
+  const downIdx = e.target.dataset.cDown;
+  if (delIdx !== undefined) {
+    rules.columns.splice(Number(delIdx), 1);
+    renderRulesUI();
+    saveRules();
+  } else if (upIdx !== undefined) {
+    const i = Number(upIdx);
+    if (i > 0) {
+      [rules.columns[i - 1], rules.columns[i]] = [rules.columns[i], rules.columns[i - 1]];
+      renderRulesUI();
+      saveRules();
+    }
+  } else if (downIdx !== undefined) {
+    const i = Number(downIdx);
+    if (i < rules.columns.length - 1) {
+      [rules.columns[i + 1], rules.columns[i]] = [rules.columns[i], rules.columns[i + 1]];
+      renderRulesUI();
+      saveRules();
+    }
+  }
+});
+
+renderRulesUI();
+</script>
+</body>
+</html>
